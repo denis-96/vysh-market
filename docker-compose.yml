@@ -1,0 +1,91 @@
+services:
+  orders-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: orders
+      POSTGRES_USER: market
+      POSTGRES_PASSWORD: market
+    volumes:
+      - orders-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U market -d orders"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  payments-db:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: payments
+      POSTGRES_USER: market
+      POSTGRES_PASSWORD: market
+    volumes:
+      - payments-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U market -d payments"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: market
+      RABBITMQ_DEFAULT_PASS: market
+    ports:
+      - "127.0.0.1:15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      # Use the broker's OS user so the CLI cannot create a root-owned Erlang cookie.
+      test: ["CMD", "gosu", "rabbitmq", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  orders-service:
+    build:
+      context: .
+      target: orders
+    environment:
+      ConnectionStrings__Database: Host=orders-db;Database=orders;Username=market;Password=market
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: market
+      RabbitMq__Password: market
+    depends_on:
+      orders-db:
+        condition: service_healthy
+    restart: on-failure
+
+  payments-service:
+    build:
+      context: .
+      target: payments
+    environment:
+      ConnectionStrings__Database: Host=payments-db;Database=payments;Username=market;Password=market
+      RabbitMq__Host: rabbitmq
+      RabbitMq__User: market
+      RabbitMq__Password: market
+    depends_on:
+      payments-db:
+        condition: service_healthy
+    restart: on-failure
+
+  api-gateway:
+    build:
+      context: .
+      target: gateway
+    environment:
+      Services__Orders: http://orders-service:8080
+      Services__Payments: http://payments-service:8080
+    ports:
+      - "127.0.0.1:5000:8080"
+    depends_on:
+      - orders-service
+      - payments-service
+
+volumes:
+  orders-data:
+  payments-data:
+  rabbitmq-data:

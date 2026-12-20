@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="ApiGateway/ApiGateway.csproj" />
+  <Project Path="Messaging/Messaging.csproj" />
+  <Project Path="OrdersService/OrdersService.csproj" />
+  <Project Path="PaymentsService/PaymentsService.csproj" />
+</Solution>
